@@ -30,6 +30,17 @@ OPS = {
     "UNSUP": 21, "XOR_RR": 22, "AND_RR": 23, "OR_RR": 24, "LEA": 25,
     "INC_R": 26, "DEC_R": 27, "NEG_R": 28, "SHL_RI": 29, "SAR_RI": 30,
     "MOVZX_RR": 31, "MOVSXD_RR": 32,
+    # Fused superinstructions (SIGIL2). Never emitted by the lifter -- only by
+    # optimizer/superblock.py -- but numbered here as the single authority.
+    # Operands come from the flag-setter, target from the absorbed jcc.
+    "CMPRI_JE": 33, "CMPRI_JNE": 34, "CMPRI_JLE": 35, "CMPRI_JG": 36,
+    "CMPRI_JL": 37, "CMPRI_JGE": 38,
+    "CMPRR_JE": 39, "CMPRR_JNE": 40, "CMPRR_JLE": 41, "CMPRR_JG": 42,
+    "CMPRR_JL": 43, "CMPRR_JGE": 44,
+    "TESTRR_JE": 45, "TESTRR_JNE": 46, "DEC_JNZ": 47,
+    # sign-flag conditional branches (surfaced by the flags_torture kernel:
+    # compilers emit js/jns for `x < 0` / `x >= 0` after test)
+    "JS": 48, "JNS": 49,
 }
 
 # canonical 64-bit register index, keyed by any capstone sub-register name
@@ -49,7 +60,8 @@ for i in range(8, 16):
 
 COND = {"je": "JE", "jz": "JE", "jne": "JNE", "jnz": "JNE",
         "jle": "JLE", "jng": "JLE", "jg": "JG", "jnle": "JG",
-        "jl": "JL", "jnge": "JL", "jge": "JGE", "jnl": "JGE"}
+        "jl": "JL", "jnge": "JL", "jge": "JGE", "jnl": "JGE",
+        "js": "JS", "jns": "JNS"}
 
 
 def reg_idx(cs_reg, md):
@@ -115,7 +127,9 @@ def lift_one(ins, md, addr2idx):
     if m == "movsxd" and ops[1].type == x86.X86_OP_REG:
         return ("MOVSXD_RR", R(ops[0]), R(ops[1]), 0, -1)
     if m in ("movzx",) and ops[1].type == x86.X86_OP_REG:
-        return ("MOVZX_RR", R(ops[0]), R(ops[1]), 0, -1)
+        # imm carries the source width in bits (8 or 16) so the interpreter
+        # masks correctly; movzx r32, r/m16 was previously mis-masked to 8.
+        return ("MOVZX_RR", R(ops[0]), R(ops[1]), ops[1].size * 8, -1)
 
     two_reg_alu = {"add": ("ADD_RR", "ADD_RI"), "sub": ("SUB_RR", "SUB_RI"),
                    "cmp": ("CMP_RR", "CMP_RI"), "imul": ("IMUL_RR", None),

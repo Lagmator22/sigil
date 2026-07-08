@@ -26,4 +26,13 @@ for n in 1000000 10000000 50000000; do
   printf "  sum_squares(%-9s)  " "$n"
   interp/sigil --stats "$B/sum_squares.stp" "$n" 2>&1 >/dev/null | sed 's/^sigil: //'
 done
+
+# same kernel through the offline optimizer (fused superinstructions): fewer
+# dispatches for identical work, so compare WALL TIME, not micro-ops/s.
+$PY optimizer/superblock.py "$B/sum_squares.stp" > "$B/sum_squares.opt.stp" 2>/dev/null
+echo "== SIGIL throughput (fused superinstructions, offline-optimized) =="
+for n in 1000000 10000000 50000000; do
+  printf "  sum_squares(%-9s)  " "$n"
+  interp/sigil --stats "$B/sum_squares.opt.stp" "$n" 2>&1 >/dev/null | sed 's/^sigil: //'
+done
 echo "  (rough datapoint; rigorous QEMU TCI/TCG baselines are future work)"

@@ -1,0 +1,18 @@
+SIGIL2 is_prime
+entry 0
+count 15
+1 0 0 0 -1 0 1	;   0 mov eax, 0
+35 1 0 1 14 0 1	; fused: 1 cmp ecx, 1 + 2 jle 0xa0
+35 1 0 3 13 0 1	; fused: 3 cmp ecx, 3 + 4 jle 0x9b
+1 8 0 2 -1 0 1	;   5 mov r8d, 2
+2 0 1 0 -1 0 1	;   7 mov eax, ecx
+11 0 0 0 -1 0 1	;   8 cdq 
+12 0 8 0 -1 0 1	;   9 idiv r8d
+2 0 2 0 -1 0 1	;  10 mov eax, edx
+45 2 2 0 14 0 1	; fused: 11 test edx, edx + 12 je 0xa0
+3 8 0 1 -1 0 1	;  13 add r8d, 1
+2 0 8 0 -1 0 1	;  14 mov eax, r8d
+7 0 8 0 -1 0 1	;  15 imul eax, r8d
+41 0 1 0 4 0 1	; fused: 16 cmp eax, ecx + 17 jle 0x80
+1 0 0 1 -1 0 1	;  18 mov eax, 1
+20 0 0 0 -1 0 1	;  19 ret 

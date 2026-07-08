@@ -1,1 +1,2 @@
 [lift] sum_squares: 17 micro-ops, entry idx 0, 0 unsupported
+[superblock] sum_squares: 17 -> 14 ops (-2 nop, -0 self-mov, 1/2 cmp/test+jcc fused)

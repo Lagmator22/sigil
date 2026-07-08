@@ -1,1 +1,2 @@
 [lift] collatz_steps: 24 micro-ops, entry idx 0, 0 unsupported
+[superblock] collatz_steps: 24 -> 21 ops (-0 nop, -0 self-mov, 3/3 cmp/test+jcc fused)

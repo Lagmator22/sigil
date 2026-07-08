@@ -1,1 +1,2 @@
 [lift] gcd: 11 micro-ops, entry idx 0, 0 unsupported
+[superblock] gcd: 11 -> 9 ops (-1 nop, -0 self-mov, 1/1 cmp/test+jcc fused)

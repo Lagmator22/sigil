@@ -1,1 +1,2 @@
 [lift] fib: 13 micro-ops, entry idx 0, 0 unsupported
+[superblock] fib: 13 -> 13 ops (-0 nop, -0 self-mov, 0/1 cmp/test+jcc fused)

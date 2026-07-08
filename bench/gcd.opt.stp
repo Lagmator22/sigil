@@ -1,0 +1,12 @@
+SIGIL2 gcd
+entry 0
+count 9
+2 0 1 0 -1 0 1	;   0 mov eax, ecx
+1 1 0 48 -1 0 1	;   1 mov ecx, 0x30
+2 8 1 0 -1 0 1	;   3 mov r8d, ecx
+11 0 0 0 -1 0 1	;   4 cdq 
+12 0 1 0 -1 0 1	;   5 idiv ecx
+2 1 2 0 -1 0 1	;   6 mov ecx, edx
+2 0 8 0 -1 0 1	;   7 mov eax, r8d
+46 2 2 0 2 0 1	; fused: 8 test edx, edx + 9 jne 0x100
+20 0 0 0 -1 0 1	;  10 ret 

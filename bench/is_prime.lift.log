@@ -1,1 +1,2 @@
 [lift] is_prime: 20 micro-ops, entry idx 0, 0 unsupported
+[superblock] is_prime: 20 -> 15 ops (-1 nop, -0 self-mov, 4/4 cmp/test+jcc fused)

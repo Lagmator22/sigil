@@ -1,0 +1,30 @@
+SIGIL2 flags_torture
+entry 0
+count 27
+1 8 0 2147483647 -1 0 1	;   0 mov r8d, 0x7fffffff
+1 2 0 2147483648 -1 0 1	;   1 mov edx, 0x80000000
+44 2 1 0 23 0 1	; fused: 2 cmp edx, ecx + 3 jge 0x15d
+1 9 0 1 -1 0 1	;   4 mov r9d, 1
+2 0 9 0 -1 0 1	;   5 mov eax, r9d
+41 8 1 0 18 0 1	; fused: 6 cmp r8d, ecx + 7 jle 0x14d
+3 0 0 2 -1 0 1	;   8 add eax, 2
+2 8 0 0 -1 0 1	;   9 mov r8d, eax
+2 0 8 0 -1 0 1	;  10 mov eax, r8d
+43 2 1 0 21 0 1	; fused: 11 cmp edx, ecx + 12 jl 0x157
+3 0 0 8 -1 0 1	;  13 add eax, 8
+10 1 1 0 -1 0 1	;  14 test ecx, ecx
+48 0 0 0 16 0 1	;  15 js 0x149
+3 0 0 16 -1 0 1	;  16 add eax, 0x10
+45 1 1 0 16 0 1	; fused: 17 test ecx, ecx + 18 je 0x149
+20 0 0 0 -1 0 1	;  19 ret 
+3 0 0 32 -1 0 1	;  20 add eax, 0x20
+20 0 0 0 -1 0 1	;  21 ret 
+44 2 1 0 11 0 1	; fused: 22 cmp edx, ecx + 23 jge 0x13d
+25 0 9 4 -1 -1 1	;  24 lea eax, [r9 + 4]
+13 0 0 0 11 0 1	;  25 jmp 0x13d
+25 0 8 4 -1 -1 1	;  26 lea eax, [r8 + 4]
+13 0 0 0 10 0 1	;  27 jmp 0x13a
+1 0 0 0 -1 0 1	;  28 mov eax, 0
+41 8 1 0 11 0 1	; fused: 29 cmp r8d, ecx + 30 jle 0x13d
+1 0 0 0 -1 0 1	;  31 mov eax, 0
+13 0 0 0 6 0 1	;  32 jmp 0x12d

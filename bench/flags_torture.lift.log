@@ -1,0 +1,2 @@
+[lift] flags_torture: 33 micro-ops, entry idx 0, 0 unsupported
+[superblock] flags_torture: 33 -> 27 ops (-0 nop, -0 self-mov, 6/7 cmp/test+jcc fused)

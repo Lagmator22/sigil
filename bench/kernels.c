@@ -17,6 +17,7 @@ int is_prime(int n);
 int collatz_steps(int n);
 int gcd(int n);
 int popcount_loop(int n);
+int flags_torture(int n);
 
 /* sum of i*i for i in 1..n (0 for n < 1).  imul/add/inc/cmp/jcc. */
 int sum_squares(int n)
@@ -85,6 +86,27 @@ int gcd(int n)
         b = t;
     }
     return a;
+}
+
+/* Signed-compare flag semantics near the int32 overflow boundary.  Each
+ * comparison against INT_MIN/INT_MAX makes the internal cmp subtraction
+ * overflow, so the branch outcome depends on OF being computed exactly
+ * (JL/JGE/JLE/JG read SF!=OF).  Pure comparisons -- no UB for any input.
+ * The empty asm inside each taken branch cannot be speculated, so the
+ * compiler must emit real cmp+jcc rather than setcc/cmov the lifter does
+ * not model. */
+int flags_torture(int n)
+{
+    int max = 0x7fffffff, min = -0x7fffffff - 1;
+    __asm__("" : "+r"(max), "+r"(min));  /* opaque; produces no code */
+    int r = 0;
+    if (n > min)  { r += 1;  __asm__("" : "+r"(r)); }
+    if (n < max)  { r += 2;  __asm__("" : "+r"(r)); }
+    if (min < n)  { r += 4;  __asm__("" : "+r"(r)); }
+    if (max > n)  { r += 8;  __asm__("" : "+r"(r)); }
+    if (n >= 0)   { r += 16; __asm__("" : "+r"(r)); }
+    if (n <= 0)   { r += 32; __asm__("" : "+r"(r)); }
+    return r;
 }
 
 /* population count via Kernighan's bit-clear: n &= n-1 each step.  Terminates

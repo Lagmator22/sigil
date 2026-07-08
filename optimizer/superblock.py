@@ -8,26 +8,40 @@ artifact ahead of time. This pass does the safe, baseline-preserving subset:
 
   * dead-NOP elimination        (drop op 0; rewrite every branch target + entry)
   * redundant-move elimination  (drop `MOV_RR d,d`)
-  * cmp/test + jcc fusion        REPORTED as candidates (a real fused
-                                 compare-and-branch gadget would collapse two
-                                 dispatches into one) -- not emitted, so the
-                                 output stays runnable by the baseline interpreter.
+  * cmp/test/dec + jcc fusion   EMITTED as fused superinstructions (ops 33-47,
+                                see analyzer/lift.py OPS): one dispatch instead
+                                of two on every compare-and-branch. A pair is
+                                only fused when the jcc is not itself a branch
+                                target. Output uses the SIGIL2 magic when any
+                                fused op is present.
 
-Correctness invariant: the output is always a valid baseline .stp. Reindexing
-builds an old->new index map and rewrites every branch target and the entry
-index through it, then asserts every surviving target is in range.
+Correctness invariant: the output is always a valid .stp. Reindexing builds an
+old->new index map and rewrites every branch target and the entry index through
+it, then asserts every surviving target is in range. Fused gadgets write flags
+exactly as the unfused pair would, so chained jcc off one cmp stays correct.
 
 Usage:
   superblock.py program.stp            # optimized .stp to stdout, report to stderr
   superblock.py program.stp --report   # report only, no rewrite
+  superblock.py program.stp --no-fuse  # peephole only (SIGIL1-compatible output)
 """
 import sys
 
 NOP, MOV_RR = 0, 2
-CMP_RI, CMP_RR, TEST_RR = 8, 9, 10
-BRANCH_OPS = {13, 14, 15, 16, 17, 18, 19}   # JMP, JE, JNE, JLE, JG, JL, JGE
-COND_JUMPS = {14, 15, 16, 17, 18, 19}
+CMP_RI, CMP_RR, TEST_RR, DEC_R = 8, 9, 10, 27
+JE, JNE = 14, 15
+BRANCH_OPS = set(range(13, 20)) | set(range(33, 50))   # JMP/Jcc + fused + JS/JNS
+COND_JUMPS = set(range(14, 20)) | {48, 49}
 FLAG_SETTERS = {CMP_RI, CMP_RR, TEST_RR}
+
+# (flag-setter op, jcc op) -> fused op id. Ids must match lift.py / sigil.cpp.
+FUSE = {}
+for _j in range(6):                       # JE..JGE = 14..19
+    FUSE[(CMP_RI, 14 + _j)] = 33 + _j     # CMPRI_Jcc
+    FUSE[(CMP_RR, 14 + _j)] = 39 + _j     # CMPRR_Jcc
+FUSE[(TEST_RR, JE)] = 45                  # TESTRR_JE
+FUSE[(TEST_RR, JNE)] = 46                 # TESTRR_JNE
+FUSE[(DEC_R, JNE)] = 47                   # DEC_JNZ (dec sets ZF; jnz = jne)
 
 
 class Insn:
@@ -53,7 +67,7 @@ def load(path):
             line = raw.rstrip("\n")
             if not line.strip():
                 continue
-            if line.startswith("SIGIL1"):
+            if line.startswith("SIGIL1") or line.startswith("SIGIL2"):
                 parts = line.split(None, 1)
                 name = parts[1] if len(parts) > 1 else "program"
                 continue
@@ -66,25 +80,51 @@ def load(path):
     return name, entry, count, insns
 
 
-def optimize(name, entry, insns, report_only=False):
+def optimize(name, entry, insns, report_only=False, fuse=True):
     n = len(insns)
 
     # --- report: cmp/test immediately followed by a conditional jump ---------
     fusable = sum(1 for i in range(n - 1)
                   if insns[i].op in FLAG_SETTERS and insns[i + 1].op in COND_JUMPS)
 
+    if report_only:
+        stats = dict(orig=n, kept=n, nops=sum(1 for x in insns if x.op == NOP),
+                     self_moves=sum(1 for x in insns
+                                    if x.op == MOV_RR and x.dst == x.src),
+                     fusable_cmp_jcc=fusable, fused=0)
+        return name, entry, insns, stats
+
+    # --- fusion: absorb a jcc into its preceding flag-setter ------------------
+    # Legal only when the jcc is not itself a branch target (nothing may jump
+    # into the middle of the fused pair). Jumping TO the flag-setter is fine:
+    # the fused op does the same compare then branches, same semantics.
+    targets = {ins.target for ins in insns if ins.op in BRANCH_OPS}
+    survive = [True] * n
+    fused = 0
+    i = 0
+    while fuse and i < n - 1:
+        pair = (insns[i].op, insns[i + 1].op)
+        if pair in FUSE and (i + 1) not in targets and (i + 1) != entry:
+            insns[i].op = FUSE[pair]
+            insns[i].target = insns[i + 1].target
+            c1 = insns[i].comment.strip() if insns[i].comment else ""
+            c2 = insns[i + 1].comment.strip() if insns[i + 1].comment else ""
+            insns[i].comment = f" fused: {c1} + {c2}" if (c1 or c2) else ""
+            survive[i + 1] = False
+            fused += 1
+            i += 2
+            continue
+        i += 1
+
     # --- mark removals: NOPs and self-moves ----------------------------------
-    def removable(ins):
-        return ins.op == NOP or (ins.op == MOV_RR and ins.dst == ins.src)
-
-    survive = [not removable(ins) for ins in insns]
-    nops = sum(1 for ins in insns if ins.op == NOP)
-    self_moves = sum(1 for ins in insns if ins.op == MOV_RR and ins.dst == ins.src)
-
-    if report_only or (nops == 0 and self_moves == 0):
-        stats = dict(orig=n, kept=sum(survive), nops=nops, self_moves=self_moves,
-                     fusable_cmp_jcc=fusable)
-        return name, entry, insns, survive, stats  # survive may be all-True
+    nops = self_moves = 0
+    for i, ins in enumerate(insns):
+        if not survive[i]:
+            continue
+        if ins.op == NOP:
+            survive[i] = False; nops += 1
+        elif ins.op == MOV_RR and ins.dst == ins.src:
+            survive[i] = False; self_moves += 1
 
     # old->new index map: survivors before i. A removed index maps forward to
     # the next survivor, so branches that targeted it retarget correctly.
@@ -113,12 +153,13 @@ def optimize(name, entry, insns, report_only=False):
             assert 0 <= ins.target < new_count, "branch target out of range after reindex"
 
     stats = dict(orig=n, kept=new_count, nops=nops, self_moves=self_moves,
-                 fusable_cmp_jcc=fusable)
-    return name, new_entry, out, [True] * len(out), stats
+                 fusable_cmp_jcc=fusable, fused=fused)
+    return name, new_entry, out, stats
 
 
 def emit(name, entry, insns, fp):
-    fp.write(f"SIGIL1 {name}\n")
+    magic = "SIGIL2" if any(ins.op >= 33 for ins in insns) else "SIGIL1"
+    fp.write(f"{magic} {name}\n")
     fp.write(f"entry {entry}\n")
     fp.write(f"count {len(insns)}\n")
     for ins in insns:
@@ -128,15 +169,16 @@ def emit(name, entry, insns, fp):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     report_only = "--report" in sys.argv
+    fuse = "--no-fuse" not in sys.argv
     if not args:
         sys.exit(__doc__)
     name, entry, _, insns = load(args[0])
-    name, new_entry, out, _, stats = optimize(name, entry, insns, report_only)
+    name, new_entry, out, stats = optimize(name, entry, insns, report_only, fuse)
 
     sys.stderr.write(
         f"[superblock] {name}: {stats['orig']} -> {stats['kept']} ops "
-        f"(-{stats['nops']} nop, -{stats['self_moves']} self-mov); "
-        f"{stats['fusable_cmp_jcc']} cmp/test+jcc fusion candidate(s)\n")
+        f"(-{stats['nops']} nop, -{stats['self_moves']} self-mov, "
+        f"{stats['fused']}/{stats['fusable_cmp_jcc']} cmp/test+jcc fused)\n")
     if not report_only:
         emit(name, new_entry, out, sys.stdout)
 

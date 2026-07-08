@@ -47,6 +47,26 @@ So: **Phase 0 is largely done and producing real numbers; Phase 1 is starting.**
 exactly the right place to be, and it is what makes the reality check below actionable
 rather than deflating — we are measuring the wall, not guessing at it.
 
+**Phase 1 update (2026-07-08).** The interpreter, differential harness, and offline
+optimizer are now real and measured (Apple M2 Pro, `sum_squares(50e6)` wall time):
+
+- Pointer-threaded dispatch (handler address inline per instruction, branch targets
+  resolved to node pointers at load, all bounds checks moved to load time, runaway
+  fuel decremented only on branch gadgets, sentinel-terminated program): 536 ms ->
+  337 ms (**1.59×**).
+- `optimizer/superblock.py` now *emits* fused compare-and-branch superinstructions
+  (ops 33–47, `SIGIL2` magic): cmp/test/dec + jcc collapse to one dispatch when the
+  jcc is not a branch target or the entry. Hot loop drops 6 -> 5 µops/iter:
+  337 ms -> 285 ms at that point (**1.88× cumulative**).
+- Flag-semantics audit: IMUL now sets OF/CF on 32-bit overflow, SHL sets CF, MOVZX
+  carries its true source width, and `js`/`jns` are lifted (ops 48–49) — a gap the
+  new `flags_torture` kernel exposed on its first run. The honest IMUL flags cost
+  ~15% on this imul-heavy kernel (394 ms unfused / 322 ms fused; **1.66× cumulative**);
+  the planned lazy-flags pass is expected to reclaim it.
+- Differential test: **64/64** inputs bit-exact vs the native oracle across 7 kernels
+  (was 55/55 across 6), in BOTH baseline and optimized artifacts — including all
+  INT_MIN/INT_MAX signed-overflow boundary cases.
+
 ---
 
 ## 1. Reality check: GTA and Cyberpunk on an iPad

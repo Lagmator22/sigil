@@ -16,7 +16,7 @@ PY=.venv/bin/python
 MINGW=x86_64-w64-mingw32
 B=bench
 
-KERNELS="sum_squares fib is_prime collatz_steps gcd popcount_loop"
+KERNELS="sum_squares fib is_prime collatz_steps gcd popcount_loop flags_torture"
 inputs_for() {
   case "$1" in
     sum_squares)   echo "0 1 2 5 10 50 100 200" ;;
@@ -25,17 +25,22 @@ inputs_for() {
     collatz_steps) echo "1 2 3 6 7 27 97 100 1000" ;;
     gcd)           echo "1 2 6 12 16 24 48 60 100 144" ;;
     popcount_loop) echo "0 1 2 3 7 255 65535 1000000" ;;
+    flags_torture) echo "0 1 -1 12345 -12345 2147483646 2147483647 -2147483647 -2147483648" ;;
   esac
 }
 # offset of a symbol within .text (tolerate an optional leading underscore)
 sym_off() { $MINGW-nm --numeric-sort $B/kernels.o | grep -E " _?$1\$" | head -1 | awk '{print $1}'; }
 
-echo "== SIGIL differential test =="
+# --optimized: pipe every lifted program through optimizer/superblock.py and
+# run THAT. Proves the fused/peepholed artifact is semantically identical too.
+OPT=0
+for a in "$@"; do [ "$a" = "--optimized" ] && OPT=1; done
 
-# 1. interpreter
-if [ ! -x interp/sigil ]; then
-  make -C interp >/dev/null 2>&1 || { echo "  ! interp build failed"; exit 1; }
-fi
+if [ $OPT -eq 1 ]; then echo "== SIGIL differential test (optimized .stp) =="
+else echo "== SIGIL differential test =="; fi
+
+# 1. interpreter (always rebuild if source is newer)
+make -C interp >/dev/null 2>&1 || { echo "  ! interp build failed"; exit 1; }
 # 2. Win64 kernels -> raw .text
 $MINGW-gcc -O1 -c -fno-asynchronous-unwind-tables -fcf-protection=none -o $B/kernels.o $B/kernels.c || exit 1
 $MINGW-objcopy -O binary -j .text $B/kernels.o $B/kernels.bin || exit 1
@@ -47,11 +52,17 @@ for k in $KERNELS; do
   off=$(sym_off "$k")
   if [ -z "$off" ]; then echo "  ?? $k: symbol not found in kernels.o"; continue; fi
   $PY analyzer/lift.py $B/kernels.bin "0x$off" --name "$k" > "$B/$k.stp" 2>"$B/$k.lift.log"
-  uns=$(grep -c '^21 ' "$B/$k.stp" 2>/dev/null)   # grep -c prints 0 when none match
+  STP="$B/$k.stp"
+  if [ $OPT -eq 1 ]; then
+    $PY optimizer/superblock.py "$B/$k.stp" > "$B/$k.opt.stp" 2>>"$B/$k.lift.log" \
+      || { echo "  ! superblock failed on $k"; exit 1; }
+    STP="$B/$k.opt.stp"
+  fi
+  uns=$(grep -c '^21 ' "$STP" 2>/dev/null)   # grep -c prints 0 when none match
   n=0
   for x in $(inputs_for "$k"); do
     exp=$("$B/ref" "$k" "$x")
-    got=$(interp/sigil "$B/$k.stp" "$x" 2>/dev/null)
+    got=$(interp/sigil "$STP" "$x" 2>/dev/null)
     total=$((total + 1)); n=$((n + 1))
     if [ "$got" = "$exp" ]; then pass=$((pass + 1));
     else fails="$fails

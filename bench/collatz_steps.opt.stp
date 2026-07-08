@@ -1,0 +1,24 @@
+SIGIL2 collatz_steps
+entry 0
+count 21
+1 8 0 2 -1 0 1	;   0 mov r8d, 2
+1 10 0 3 -1 0 1	;   1 mov r10d, 3
+33 1 0 1 18 0 1	; fused: 2 cmp ecx, 1 + 3 je 0xe4
+1 9 0 0 -1 0 1	;   4 mov r9d, 0
+13 0 0 0 9 0 1	;   5 jmp 0xd0
+7 1 10 0 -1 0 1	;   6 imul ecx, r10d
+3 1 0 1 -1 0 1	;   7 add ecx, 1
+3 9 0 1 -1 0 1	;   8 add r9d, 1
+33 1 0 1 19 0 1	; fused: 9 cmp ecx, 1 + 10 je 0xea
+2 0 1 0 -1 0 1	;  11 mov eax, ecx
+11 0 0 0 -1 0 1	;  12 cdq 
+12 0 8 0 -1 0 1	;  13 idiv r8d
+46 2 2 0 5 0 1	; fused: 14 test edx, edx + 15 jne 0xc0
+2 0 1 0 -1 0 1	;  16 mov eax, ecx
+11 0 0 0 -1 0 1	;  17 cdq 
+12 0 8 0 -1 0 1	;  18 idiv r8d
+2 1 0 0 -1 0 1	;  19 mov ecx, eax
+13 0 0 0 7 0 1	;  20 jmp 0xc7
+1 9 0 0 -1 0 1	;  21 mov r9d, 0
+2 0 9 0 -1 0 1	;  22 mov eax, r9d
+20 0 0 0 -1 0 1	;  23 ret 

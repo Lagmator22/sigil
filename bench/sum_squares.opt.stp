@@ -1,0 +1,17 @@
+SIGIL2 sum_squares
+entry 0
+count 14
+10 1 1 0 -1 0 1	;   0 test ecx, ecx
+16 0 0 0 12 0 1	;   1 jle 0x34
+3 1 0 1 -1 0 1	;   2 add ecx, 1
+1 0 0 1 -1 0 1	;   3 mov eax, 1
+1 2 0 0 -1 0 1	;   4 mov edx, 0
+2 8 0 0 -1 0 1	;   7 mov r8d, eax
+7 8 0 0 -1 0 1	;   8 imul r8d, eax
+4 2 8 0 -1 0 1	;   9 add edx, r8d
+3 0 0 1 -1 0 1	;  10 add eax, 1
+40 0 1 0 5 0 1	; fused: 11 cmp eax, ecx + 12 jne 0x20
+2 0 2 0 -1 0 1	;  13 mov eax, edx
+20 0 0 0 -1 0 1	;  14 ret 
+1 2 0 0 -1 0 1	;  15 mov edx, 0
+13 0 0 0 10 0 1	;  16 jmp 0x31

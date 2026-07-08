@@ -23,6 +23,7 @@ int main(int argc, char **argv)
     else if (!strcmp(f, "collatz_steps")) r = collatz_steps(x);
     else if (!strcmp(f, "gcd"))           r = gcd(x);
     else if (!strcmp(f, "popcount_loop")) r = popcount_loop(x);
+    else if (!strcmp(f, "flags_torture")) r = flags_torture(x);
     else { fprintf(stderr, "unknown fn %s\n", f); return 2; }
     printf("%d\n", r);
     return 0;
