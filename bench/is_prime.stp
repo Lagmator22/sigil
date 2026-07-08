@@ -1,0 +1,23 @@
+SIGIL1 is_prime
+entry 0
+count 20
+1 0 0 0 -1 0 1	;   0 mov eax, 0
+8 1 0 1 -1 0 1	;   1 cmp ecx, 1
+16 0 0 0 19 0 1	;   2 jle 0xa0
+8 1 0 3 -1 0 1	;   3 cmp ecx, 3
+16 0 0 0 18 0 1	;   4 jle 0x9b
+1 8 0 2 -1 0 1	;   5 mov r8d, 2
+0 0 0 0 -1 0 1	;   6 nop word ptr [rax + rax]
+2 0 1 0 -1 0 1	;   7 mov eax, ecx
+11 0 0 0 -1 0 1	;   8 cdq 
+12 0 8 0 -1 0 1	;   9 idiv r8d
+2 0 2 0 -1 0 1	;  10 mov eax, edx
+10 2 2 0 -1 0 1	;  11 test edx, edx
+14 0 0 0 19 0 1	;  12 je 0xa0
+3 8 0 1 -1 0 1	;  13 add r8d, 1
+2 0 8 0 -1 0 1	;  14 mov eax, r8d
+7 0 8 0 -1 0 1	;  15 imul eax, r8d
+9 0 1 0 -1 0 1	;  16 cmp eax, ecx
+16 0 0 0 7 0 1	;  17 jle 0x80
+1 0 0 1 -1 0 1	;  18 mov eax, 1
+20 0 0 0 -1 0 1	;  19 ret 

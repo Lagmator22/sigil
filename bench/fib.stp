@@ -1,0 +1,16 @@
+SIGIL1 fib
+entry 0
+count 13
+10 1 1 0 -1 0 1	;   0 test ecx, ecx
+16 0 0 0 11 0 1	;   1 jle 0x5f
+1 0 0 1 -1 0 1	;   2 mov eax, 1
+1 2 0 0 -1 0 1	;   3 mov edx, 0
+13 0 0 0 6 0 1	;   4 jmp 0x53
+2 0 8 0 -1 0 1	;   5 mov eax, r8d
+25 8 2 0 -1 0 1	;   6 lea r8d, [rdx + rax]
+2 2 0 0 -1 0 1	;   7 mov edx, eax
+5 1 0 1 -1 0 1	;   8 sub ecx, 1
+15 0 0 0 5 0 1	;   9 jne 0x50
+20 0 0 0 -1 0 1	;  10 ret 
+1 0 0 0 -1 0 1	;  11 mov eax, 0
+20 0 0 0 -1 0 1	;  12 ret 
