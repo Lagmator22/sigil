@@ -1,0 +1,1 @@
+{"answers": {"q": {"confidence": 0.998726149377036, "choice": "negative_0", "probabilities": {"negative_0": 0.998726149377036, "positive": 0.0012738506229640174}, "type": "choice"}}, "latency_s": 0.6255674579879269, "usage": {"total_tokens": 116, "total_input_tokens": 116, "input_tokens_by_modality": [{"modality": "text", "tokens": 116}], "total_output_tokens": 0}}

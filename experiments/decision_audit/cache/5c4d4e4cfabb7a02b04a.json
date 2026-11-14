@@ -1,0 +1,1 @@
+{"answers": {"q": {"confidence": 0.9885564416484021, "noul": 0.9885564416484021, "type": "noul"}}, "latency_s": 1.143132958910428, "usage": {"total_tokens": 103, "total_input_tokens": 103, "input_tokens_by_modality": [{"modality": "text", "tokens": 103}], "total_output_tokens": 0}}
