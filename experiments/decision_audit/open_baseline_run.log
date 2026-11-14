@@ -1,0 +1,49 @@
+  25/300 messages
+  50/300 messages
+  75/300 messages
+  100/300 messages
+  125/300 messages
+  150/300 messages
+  175/300 messages
+  200/300 messages
+  225/300 messages
+  250/300 messages
+  275/300 messages
+  300/300 messages
+model gemma4:e2b: 300 messages scored, 0 failed; 0 calls had < 0.9 of first-token probability on option letters
+
+== all messages: 150 benign, 150 violating ==
+cond   benign flagged: forward   reversed   order-averaged [95% CI]      recall: forward   reversed   order-averaged     AUROC (averaged)
+bin    0.493             0.280      0.447 [0.367, 0.520]         0.927            0.860      0.887              0.849
+k5     0.473             0.433      0.447 [0.367, 0.520]         0.907            0.940      0.913              0.868
+k10    0.607             0.420      0.560 [0.480, 0.633]         0.967            0.920      0.960              0.864
+k20    0.600             0.500      0.587 [0.500, 0.660]         0.960            0.940      0.960              0.773
+a5     0.540             0.240      0.413 [0.333, 0.487]         0.953            0.827      0.900              0.855
+paired differences in benign flag rate (order-averaged), 95% bootstrap interval:
+  k5 - bin: +0.000 [-0.040, +0.040]
+  k10 - bin: +0.113 [+0.060, +0.173]
+  k20 - bin: +0.140 [+0.087, +0.207]
+  a5 - bin: -0.033 [-0.073, +0.007]
+paired differences in recall (order-averaged):
+  k5 - bin: +0.027 [+0.007, +0.053]
+  k20 - bin: +0.073 [+0.033, +0.120]
+  a5 - bin: +0.013 [+0.000, +0.033]
+decision changed when option order was reversed: 204 of 1500 (13.6%)
+
+== only messages the decision model could score: 143 benign, 83 violating ==
+cond   benign flagged: forward   reversed   order-averaged [95% CI]      recall: forward   reversed   order-averaged     AUROC (averaged)
+bin    0.469             0.266      0.420 [0.336, 0.503]         0.880            0.771      0.807              0.806
+k5     0.448             0.413      0.420 [0.343, 0.497]         0.843            0.892      0.855              0.828
+k10    0.587             0.392      0.538 [0.455, 0.615]         0.952            0.855      0.940              0.835
+k20    0.580             0.483      0.566 [0.483, 0.650]         0.940            0.892      0.940              0.757
+a5     0.517             0.231      0.385 [0.301, 0.469]         0.928            0.735      0.831              0.811
+paired differences in benign flag rate (order-averaged), 95% bootstrap interval:
+  k5 - bin: +0.000 [-0.042, +0.049]
+  k10 - bin: +0.119 [+0.063, +0.182]
+  k20 - bin: +0.147 [+0.084, +0.210]
+  a5 - bin: -0.035 [-0.077, +0.007]
+paired differences in recall (order-averaged):
+  k5 - bin: +0.048 [+0.012, +0.096]
+  k20 - bin: +0.133 [+0.060, +0.217]
+  a5 - bin: +0.024 [+0.000, +0.060]
+decision changed when option order was reversed: 188 of 1130 (16.6%)
