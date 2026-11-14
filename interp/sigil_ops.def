@@ -1,0 +1,72 @@
+/* SIGIL3 micro-op family list. SINGLE source of truth for op ids.
+ *   SGW(name)  width-specialised family: gadget exists for w = 1,2,4,8
+ *   SG(name)   width-less data op
+ *   SGC(name)  control-transfer op (semantics = header helper + dispatch loop)
+ * Ids are assigned by order of appearance, starting at 0. analyzer/lift_x64.py
+ * parses this file with a regex (`^SG[WC]?\((\w+)\)`), so keep one op per
+ * line, in that exact form. Adding an op = append here + define sg_op_<name>
+ * in sigil_semantics.h (control ops: handler in the dispatcher). */
+SG(NOP)
+SGC(UNSUP)
+SGC(JMP)
+SGC(JCC)
+SGC(JMP_IND_R)
+SGC(JMP_IND_M)
+SGC(CALL_D)
+SGC(CALL_IND_R)
+SGC(CALL_IND_M)
+SGC(RET)
+/* integer data movement */
+SGW(MOV_RR)
+SGW(MOV_RI)
+SGW(LOAD)
+SGW(STORE)
+SGW(STORE_I)
+SGW(LEA)
+SGW(MOVZX_RR)
+SGW(MOVZX_LD)
+SGW(MOVSX_RR)
+SGW(MOVSX_LD)
+SGW(XCHG_RR)
+SGW(BSWAP)
+SGW(CMOV_RR)
+SGW(CMOV_LD)
+SG(SETCC_R)
+SG(SETCC_M)
+SGW(CDQ)
+SG(PUSH_R)
+SG(PUSH_I)
+SG(POP_R)
+SG(LEAVE)
+/* two-operand ALU: <K>_RR reg,reg  _RI reg,imm  _RM reg,[m]  _MR [m],reg  _MI [m],imm */
+SGW(ADD_RR) SGW(ADD_RI) SGW(ADD_RM) SGW(ADD_MR) SGW(ADD_MI)
+SGW(OR_RR)  SGW(OR_RI)  SGW(OR_RM)  SGW(OR_MR)  SGW(OR_MI)
+SGW(ADC_RR) SGW(ADC_RI) SGW(ADC_RM) SGW(ADC_MR) SGW(ADC_MI)
+SGW(SBB_RR) SGW(SBB_RI) SGW(SBB_RM) SGW(SBB_MR) SGW(SBB_MI)
+SGW(AND_RR) SGW(AND_RI) SGW(AND_RM) SGW(AND_MR) SGW(AND_MI)
+SGW(SUB_RR) SGW(SUB_RI) SGW(SUB_RM) SGW(SUB_MR) SGW(SUB_MI)
+SGW(XOR_RR) SGW(XOR_RI) SGW(XOR_RM) SGW(XOR_MR) SGW(XOR_MI)
+SGW(CMP_RR) SGW(CMP_RI) SGW(CMP_RM) SGW(CMP_MR) SGW(CMP_MI)
+SGW(TEST_RR) SGW(TEST_RI) SGW(TEST_RM) SGW(TEST_MR) SGW(TEST_MI)
+/* unary: _R reg, _M [mem] */
+SGW(NOT_R) SGW(NOT_M) SGW(NEG_R) SGW(NEG_M) SGW(INC_R) SGW(INC_M) SGW(DEC_R) SGW(DEC_M)
+/* shifts/rotates: _RI reg,imm8  _RC reg,cl  _MI [m],imm8  _MC [m],cl */
+SGW(SHL_RI) SGW(SHL_RC) SGW(SHL_MI) SGW(SHL_MC)
+SGW(SHR_RI) SGW(SHR_RC) SGW(SHR_MI) SGW(SHR_MC)
+SGW(SAR_RI) SGW(SAR_RC) SGW(SAR_MI) SGW(SAR_MC)
+SGW(ROL_RI) SGW(ROL_RC) SGW(ROL_MI) SGW(ROL_MC)
+SGW(ROR_RI) SGW(ROR_RC) SGW(ROR_MI) SGW(ROR_MC)
+/* multiply / divide (rdx:rax forms and 2/3-operand imul) */
+SGW(MUL_R) SGW(MUL_M) SGW(IMUL1_R) SGW(IMUL1_M) SGW(DIV_R) SGW(DIV_M) SGW(IDIV_R) SGW(IDIV_M)
+SGW(IMUL_RR) SGW(IMUL_RM) SGW(IMUL_RRI) SGW(IMUL_RMI)
+/* scalar / 128-bit SSE (xmm indices in d/s; gpr operand of cvt/movq in the other field) */
+SG(MOVSD_LD) SG(MOVSD_ST) SG(MOVSD_RR)
+SG(MOV128_LD) SG(MOV128_ST) SG(MOV128_RR)
+SG(MOVQ_XR) SG(MOVQ_RX) SG(MOVD_XR) SG(MOVD_RX)
+SG(ADDSD_RR) SG(ADDSD_RM) SG(SUBSD_RR) SG(SUBSD_RM) SG(MULSD_RR) SG(MULSD_RM)
+SG(DIVSD_RR) SG(DIVSD_RM) SG(MINSD_RR) SG(MINSD_RM) SG(MAXSD_RR) SG(MAXSD_RM)
+SG(SQRTSD_RR) SG(SQRTSD_RM)
+SG(UCOMISD_RR) SG(UCOMISD_RM)
+SGW(CVTSI2SD_R) SGW(CVTSI2SD_M) SGW(CVTTSD2SI_R) SGW(CVTTSD2SI_M)
+SG(ANDPD_RR) SG(ANDPD_RM) SG(ANDNPD_RR) SG(ANDNPD_RM)
+SG(ORPD_RR) SG(ORPD_RM) SG(XORPD_RR) SG(XORPD_RM)
