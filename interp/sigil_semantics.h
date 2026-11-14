@@ -62,7 +62,7 @@ typedef struct sg_insn {
 
 typedef struct sg_state {
     uint64_t r[32];
-    uint64_t x[16][2];
+    union { uint64_t q[2]; double d[2]; } x[16];
     uint8_t cf, zf, sf, of;
     uint8_t pfv;          /* PF = even parity of this byte */
 } sg_state;
@@ -411,64 +411,51 @@ SG_INL void sg_op_LEAVE(sg_state *s, const sg_insn *i)  { (void)i; s->r[4] = s->
 SG_INL double sg_f64(uint64_t u) { double d; memcpy(&d, &u, 8); return d; }
 SG_INL uint64_t sg_u64(double d) { uint64_t u; memcpy(&u, &d, 8); return u; }
 #define SG_IS_NAN64(u) ((((u) >> 52) & 0x7ff) == 0x7ff && ((u) << 12) != 0)
+#define SG_IS_NAN64(u) ((((u) >> 52) & 0x7ff) == 0x7ff && ((u) << 12) != 0)
 /* x86 scalar-double NaN rules: if the first operand is a NaN return it quieted,
  * else if the second is a NaN return it quieted, else (invalid operation) the
- * default "real indefinite" QNaN. Called only when the host result is a NaN. */
-#ifndef SG_NAIVE_FLAGS
-static __attribute__((noinline, cold)) uint64_t sg_nan_fix(uint64_t a, uint64_t b) {
-    if (SG_IS_NAN64(a)) return a | 0x0008000000000000ull;
-    if (SG_IS_NAN64(b)) return b | 0x0008000000000000ull;
-    return 0xFFF8000000000000ull;
+ * default "real indefinite" QNaN. Called only when the host result is a NaN.
+ * Lane 0 of an XMM register is held as a double (x[n].d[0]) so FP chains stay in
+ * FP registers; bits are taken only on this cold path and for integer-side ops. */
+static __attribute__((noinline, cold)) double sg_nan_fix(double da, double db) {
+    uint64_t a = sg_u64(da), b = sg_u64(db);
+    if (SG_IS_NAN64(a)) return sg_f64(a | 0x0008000000000000ull);
+    if (SG_IS_NAN64(b)) return sg_f64(b | 0x0008000000000000ull);
+    return sg_f64(0xFFF8000000000000ull);
 }
 #define SG_FP_BIN(NAME, EXPR)                                                                 \
-SG_INL uint64_t sg_fp_##NAME(uint64_t a, uint64_t b) {                                        \
-    double x = sg_f64(a), y = sg_f64(b), r = (EXPR);                                          \
-    if (__builtin_expect(r != r, 0)) return sg_nan_fix(a, b);                                 \
-    return sg_u64(r); }
-#else
-SG_INL uint64_t sg_nan_fix(uint64_t a, uint64_t b) {
-    if (SG_IS_NAN64(a)) return a | 0x0008000000000000ull;
-    if (SG_IS_NAN64(b)) return b | 0x0008000000000000ull;
-    return 0xFFF8000000000000ull;
-}
-#define SG_FP_BIN(NAME, EXPR)                                                                 \
-SG_INL uint64_t sg_fp_##NAME(uint64_t a, uint64_t b) {                                        \
-    double x = sg_f64(a), y = sg_f64(b), r = (EXPR);                                          \
-    if (r != r) return sg_nan_fix(a, b);                                                      \
-    return sg_u64(r); }
-#endif
+SG_INL double sg_fp_##NAME(double x, double y) {                                              \
+    double r = (EXPR);                                                                        \
+    if (__builtin_expect(r != r, 0)) return sg_nan_fix(x, y);                                 \
+    return r; }
 SG_FP_BIN(ADD, x + y) SG_FP_BIN(SUB, x - y) SG_FP_BIN(MUL, x * y) SG_FP_BIN(DIV, x / y)
 /* min/max return the SECOND operand on NaN or equal-compare (x86 semantics) */
-SG_INL uint64_t sg_fp_MIN(uint64_t a, uint64_t b) { return (sg_f64(a) < sg_f64(b)) ? a : b; }
-SG_INL uint64_t sg_fp_MAX(uint64_t a, uint64_t b) { return (sg_f64(a) > sg_f64(b)) ? a : b; }
-SG_INL uint64_t sg_fp_SQRT(uint64_t a, uint64_t b) {       /* sqrtsd xmm_d, src: uses src only */
+SG_INL double sg_fp_MIN(double x, double y) { return (x < y) ? x : y; }
+SG_INL double sg_fp_MAX(double x, double y) { return (x > y) ? x : y; }
+SG_INL double sg_fp_SQRT(double a, double b) {       /* sqrtsd xmm_d, src: uses src only */
     (void)a;
-    double r = __builtin_sqrt(sg_f64(b));
-#ifndef SG_NAIVE_FLAGS
+    double r = __builtin_sqrt(b);
     if (__builtin_expect(r != r, 0)) return sg_nan_fix(b, b);
-#else
-    if (r != r) return sg_nan_fix(b, b);
-#endif
-    return sg_u64(r);
+    return r;
 }
+SG_INL double sg_ldd(uint64_t a) { double d; memcpy(&d, (const void *)a, 8); return d; }
 #define SG_DEF_FP(NAME)                                                                       \
-SG_INL void sg_op_##NAME##SD_RR(sg_state *s, const sg_insn *i) { s->x[i->d][0] = sg_fp_##NAME(s->x[i->d][0], s->x[i->s][0]); } \
-SG_INL void sg_op_##NAME##SD_RM(sg_state *s, const sg_insn *i) { s->x[i->d][0] = sg_fp_##NAME(s->x[i->d][0], sg_ld(sg_ea(s, i), 8)); }
+SG_INL void sg_op_##NAME##SD_RR(sg_state *s, const sg_insn *i) { s->x[i->d].d[0] = sg_fp_##NAME(s->x[i->d].d[0], s->x[i->s].d[0]); } \
+SG_INL void sg_op_##NAME##SD_RM(sg_state *s, const sg_insn *i) { s->x[i->d].d[0] = sg_fp_##NAME(s->x[i->d].d[0], sg_ldd(sg_ea(s, i))); }
 SG_DEF_FP(ADD) SG_DEF_FP(SUB) SG_DEF_FP(MUL) SG_DEF_FP(DIV) SG_DEF_FP(MIN) SG_DEF_FP(MAX) SG_DEF_FP(SQRT)
 
-SG_INL void sg_op_MOVSD_LD(sg_state *s, const sg_insn *i) { s->x[i->d][0] = sg_ld(sg_ea(s, i), 8); s->x[i->d][1] = 0; }
-SG_INL void sg_op_MOVSD_ST(sg_state *s, const sg_insn *i) { sg_st(sg_ea(s, i), s->x[i->s][0], 8); }
-SG_INL void sg_op_MOVSD_RR(sg_state *s, const sg_insn *i) { s->x[i->d][0] = s->x[i->s][0]; }   /* upper preserved */
-SG_INL void sg_op_MOV128_LD(sg_state *s, const sg_insn *i) { uint64_t a = sg_ea(s, i); s->x[i->d][0] = sg_ld(a, 8); s->x[i->d][1] = sg_ld(a + 8, 8); }
-SG_INL void sg_op_MOV128_ST(sg_state *s, const sg_insn *i) { uint64_t a = sg_ea(s, i); sg_st(a, s->x[i->s][0], 8); sg_st(a + 8, s->x[i->s][1], 8); }
-SG_INL void sg_op_MOV128_RR(sg_state *s, const sg_insn *i) { uint64_t lo = s->x[i->s][0], hi = s->x[i->s][1]; s->x[i->d][0] = lo; s->x[i->d][1] = hi; }
-SG_INL void sg_op_MOVQ_XR(sg_state *s, const sg_insn *i) { s->x[i->d][0] = s->r[i->s]; s->x[i->d][1] = 0; }
-SG_INL void sg_op_MOVQ_RX(sg_state *s, const sg_insn *i) { s->r[i->d] = s->x[i->s][0]; }
-SG_INL void sg_op_MOVD_XR(sg_state *s, const sg_insn *i) { s->x[i->d][0] = (uint32_t)s->r[i->s]; s->x[i->d][1] = 0; }
-SG_INL void sg_op_MOVD_RX(sg_state *s, const sg_insn *i) { s->r[i->d] = (uint32_t)s->x[i->s][0]; }
+SG_INL void sg_op_MOVSD_LD(sg_state *s, const sg_insn *i) { s->x[i->d].d[0] = sg_ldd(sg_ea(s, i)); s->x[i->d].q[1] = 0; }
+SG_INL void sg_op_MOVSD_ST(sg_state *s, const sg_insn *i) { { double v = s->x[i->s].d[0]; memcpy((void *)sg_ea(s, i), &v, 8); } }
+SG_INL void sg_op_MOVSD_RR(sg_state *s, const sg_insn *i) { s->x[i->d].d[0] = s->x[i->s].d[0]; }   /* upper preserved */
+SG_INL void sg_op_MOV128_LD(sg_state *s, const sg_insn *i) { uint64_t a = sg_ea(s, i); s->x[i->d].q[0] = sg_ld(a, 8); s->x[i->d].q[1] = sg_ld(a + 8, 8); }
+SG_INL void sg_op_MOV128_ST(sg_state *s, const sg_insn *i) { uint64_t a = sg_ea(s, i); sg_st(a, s->x[i->s].q[0], 8); sg_st(a + 8, s->x[i->s].q[1], 8); }
+SG_INL void sg_op_MOV128_RR(sg_state *s, const sg_insn *i) { uint64_t lo = s->x[i->s].q[0], hi = s->x[i->s].q[1]; s->x[i->d].q[0] = lo; s->x[i->d].q[1] = hi; }
+SG_INL void sg_op_MOVQ_XR(sg_state *s, const sg_insn *i) { s->x[i->d].q[0] = s->r[i->s]; s->x[i->d].q[1] = 0; }
+SG_INL void sg_op_MOVQ_RX(sg_state *s, const sg_insn *i) { s->r[i->d] = s->x[i->s].q[0]; }
+SG_INL void sg_op_MOVD_XR(sg_state *s, const sg_insn *i) { s->x[i->d].q[0] = (uint32_t)s->r[i->s]; s->x[i->d].q[1] = 0; }
+SG_INL void sg_op_MOVD_RX(sg_state *s, const sg_insn *i) { s->r[i->d] = (uint32_t)s->x[i->s].q[0]; }
 
-SG_INL void sg_ucomi(sg_state *s, uint64_t a, uint64_t b) {
-    double x = sg_f64(a), y = sg_f64(b);
+SG_INL void sg_ucomi(sg_state *s, double x, double y) {
     s->of = 0; s->sf = 0;
 #ifndef SG_NAIVE_FLAGS
     s->cf = !(x >= y);
@@ -481,19 +468,18 @@ SG_INL void sg_ucomi(sg_state *s, uint64_t a, uint64_t b) {
     else                  { s->zf = 1; s->cf = 0; s->pfv = 1; }
 #endif
 }
-SG_INL void sg_op_UCOMISD_RR(sg_state *s, const sg_insn *i) { sg_ucomi(s, s->x[i->d][0], s->x[i->s][0]); }
-SG_INL void sg_op_UCOMISD_RM(sg_state *s, const sg_insn *i) { sg_ucomi(s, s->x[i->d][0], sg_ld(sg_ea(s, i), 8)); }
+SG_INL void sg_op_UCOMISD_RR(sg_state *s, const sg_insn *i) { sg_ucomi(s, s->x[i->d].d[0], s->x[i->s].d[0]); }
+SG_INL void sg_op_UCOMISD_RM(sg_state *s, const sg_insn *i) { sg_ucomi(s, s->x[i->d].d[0], sg_ldd(sg_ea(s, i))); }
 
 SG_INL void sg_op_CVTSI2SD_R(sg_state *s, const sg_insn *i, const int w) {
     uint64_t v = sg_get(s, i->s, w);
-    s->x[i->d][0] = sg_u64(w == 8 ? (double)(int64_t)v : (double)(int32_t)v);
+    s->x[i->d].d[0] = (w == 8 ? (double)(int64_t)v : (double)(int32_t)v);
 }
 SG_INL void sg_op_CVTSI2SD_M(sg_state *s, const sg_insn *i, const int w) {
     uint64_t v = sg_ld(sg_ea(s, i), w);
-    s->x[i->d][0] = sg_u64(w == 8 ? (double)(int64_t)v : (double)(int32_t)v);
+    s->x[i->d].d[0] = (w == 8 ? (double)(int64_t)v : (double)(int32_t)v);
 }
-SG_INL uint64_t sg_cvtt(uint64_t src, int w) {          /* truncating double -> int; out of range => "integer indefinite" */
-    double x = sg_f64(src);
+SG_INL uint64_t sg_cvtt(double x, int w) {          /* truncating double -> int; out of range => "integer indefinite" */
     if (w == 8) {
         if (!(x > -9223372036854775809.0 && x < 9223372036854775808.0)) return 0x8000000000000000ull;
         return (uint64_t)(int64_t)x;
@@ -501,17 +487,17 @@ SG_INL uint64_t sg_cvtt(uint64_t src, int w) {          /* truncating double -> 
     if (!(x > -2147483649.0 && x < 2147483648.0)) return 0x80000000u;
     return (uint32_t)(int32_t)x;
 }
-SG_INL void sg_op_CVTTSD2SI_R(sg_state *s, const sg_insn *i, const int w) { sg_set(s, i->d, sg_cvtt(s->x[i->s][0], w), w); }
-SG_INL void sg_op_CVTTSD2SI_M(sg_state *s, const sg_insn *i, const int w) { sg_set(s, i->d, sg_cvtt(sg_ld(sg_ea(s, i), 8), w), w); }
+SG_INL void sg_op_CVTTSD2SI_R(sg_state *s, const sg_insn *i, const int w) { sg_set(s, i->d, sg_cvtt(s->x[i->s].d[0], w), w); }
+SG_INL void sg_op_CVTTSD2SI_M(sg_state *s, const sg_insn *i, const int w) { sg_set(s, i->d, sg_cvtt(sg_ldd(sg_ea(s, i)), w), w); }
 
 #define SG_DEF_LOGIC(NAME, EXPR)                                                              \
 SG_INL void sg_op_##NAME##_RR(sg_state *s, const sg_insn *i) {                                \
-    uint64_t a0 = s->x[i->d][0], a1 = s->x[i->d][1], b0 = s->x[i->s][0], b1 = s->x[i->s][1];  \
-    s->x[i->d][0] = EXPR(a0, b0); s->x[i->d][1] = EXPR(a1, b1); }                             \
+    uint64_t a0 = s->x[i->d].q[0], a1 = s->x[i->d].q[1], b0 = s->x[i->s].q[0], b1 = s->x[i->s].q[1];  \
+    s->x[i->d].q[0] = EXPR(a0, b0); s->x[i->d].q[1] = EXPR(a1, b1); }                             \
 SG_INL void sg_op_##NAME##_RM(sg_state *s, const sg_insn *i) {                                \
     uint64_t ea = sg_ea(s, i), b0 = sg_ld(ea, 8), b1 = sg_ld(ea + 8, 8);                      \
-    uint64_t a0 = s->x[i->d][0], a1 = s->x[i->d][1];                                          \
-    s->x[i->d][0] = EXPR(a0, b0); s->x[i->d][1] = EXPR(a1, b1); }
+    uint64_t a0 = s->x[i->d].q[0], a1 = s->x[i->d].q[1];                                          \
+    s->x[i->d].q[0] = EXPR(a0, b0); s->x[i->d].q[1] = EXPR(a1, b1); }
 #define SG_L_AND(a, b)  ((a) & (b))
 #define SG_L_ANDN(a, b) (~(a) & (b))
 #define SG_L_OR(a, b)   ((a) | (b))
