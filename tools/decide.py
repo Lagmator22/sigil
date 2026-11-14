@@ -34,12 +34,14 @@ Usage from the shell:
 import json
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
 
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/decisions"
 MODEL = "models/gemini-decision-1"
+_LEDGER_LOCK = threading.Lock()
 
 # Spend guard. Every call's token count is added to a ledger file next to the
 # repo root, and calls are refused once the running total would pass the budget.
@@ -52,20 +54,26 @@ TOKEN_BUDGET = int(os.environ.get("DECIDE_TOKEN_BUDGET", "10000000"))
 
 
 def _ledger_read():
-    try:
-        with open(LEDGER) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {"total_tokens": 0, "requests": 0}
+    with _LEDGER_LOCK:
+        try:
+            with open(LEDGER) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {"total_tokens": 0, "requests": 0}
 
 
 def _ledger_add(tokens):
-    led = _ledger_read()
-    led["total_tokens"] += int(tokens)
-    led["requests"] += 1
-    with open(LEDGER, "w") as f:
-        json.dump(led, f)
-    return led
+    with _LEDGER_LOCK:
+        try:
+            with open(LEDGER) as f:
+                led = json.load(f)
+        except (OSError, ValueError):
+            led = {"total_tokens": 0, "requests": 0}
+        led["total_tokens"] += int(tokens)
+        led["requests"] += 1
+        with open(LEDGER, "w") as f:
+            json.dump(led, f)
+        return led
 
 
 def usage():

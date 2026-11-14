@@ -4,3 +4,4 @@ __pycache__/
 .DS_Store
 .decide_usage.json
 bench/suite/out/
+experiments/*/build/
