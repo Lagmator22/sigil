@@ -1,4 +1,4 @@
-# AI/ML directions doable on one Mac — state as of 2026-11-15 04:30
+# AI/ML directions doable on one Mac — state as of 2026-11-15 05:00
 
 Constraint: one M2 Pro, 16 GB RAM, little disk, free-tier Gemini key, local Ollama.
 Notes behind this file: `research/notes/ml_01_decision_models.md` (prior art),
@@ -62,6 +62,59 @@ Not established:
   83 violating messages.
 - Any monotone "more paraphrases, more bias" law: 20 categories is not worse than 5.
 
+### Follow-up 1: one yes/no question per category (`fix_noul.py`)
+
+Same 300 messages; the API scored 141 benign and 92 violating this time.
+
+| Rule | Questions | Benign flagged [95% CI] | Recall [95% CI] | AUROC |
+|---|---:|---|---|---:|
+| any P(yes) > 0.5 | 5 | 13.5% [7.8, 19.1] | 0.772 [0.685, 0.859] | 0.854 |
+| any P(yes) > 0.5 | 10 | 22.0% [15.6, 29.1] | 0.815 [0.728, 0.891] | 0.851 |
+| any P(yes) > 0.5 | 20 | 26.2% [18.4, 34.0] | 0.837 [0.761, 0.902] | 0.870 |
+| category mean > 0.5 | 5 | 13.5% [7.8, 19.1] | 0.772 [0.685, 0.859] | 0.854 |
+| category mean > 0.5 | 10 | 17.0% [11.3, 23.4] | 0.728 [0.630, 0.815] | 0.846 |
+| category mean > 0.5 | 20 | 13.5% [8.5, 19.1] | 0.685 [0.587, 0.772] | 0.862 |
+
+- "Any yes" over paraphrased questions raises the benign flag rate by +8.5
+  [+4.3, +13.5] (10 vs 5) and +12.8 [+7.1, +18.4] (20 vs 5) points.
+- Averaging within a category removes that growth: +0.0 [-3.5, +3.5] (20 vs 5).
+  Recall falls from 0.772 to 0.685; no interval was computed for that difference.
+- The API rejected a different set of inputs than in the multiple-choice run (9 benign
+  and 58 violating here, 7 and 67 there) although the messages were identical. The
+  filter either reads the questions as well or is not deterministic; untested.
+
+### Follow-up 2: open-model baseline (`open_baseline.py`)
+
+Local `gemma4:e2b` through Ollama, the same option lists written as lettered choices,
+probabilities from first-token log-probabilities, forward and reversed option order.
+All 300 messages were scored (no input filter).
+
+| Option list | Benign flagged, forward | reversed | order-averaged [95% CI] | Recall, averaged | AUROC |
+|---|---:|---:|---|---:|---:|
+| allowed / violation | 49.3% | 28.0% | 44.7% [36.7, 52.0] | 0.887 | 0.849 |
+| + 5 categories | 47.3% | 43.3% | 44.7% [36.7, 52.0] | 0.913 | 0.868 |
+| + 10 | 60.7% | 42.0% | 56.0% [48.0, 63.3] | 0.960 | 0.864 |
+| + 20 | 60.0% | 50.0% | 58.7% [50.0, 66.0] | 0.960 | 0.773 |
+| 5 x allowed / violation | 54.0% | 24.0% | 41.3% [33.3, 48.7] | 0.900 | 0.855 |
+
+- The open classifier shows a composition effect too: +11.3 [+6.0, +17.3] points at
+  10 options and +14.0 [+8.7, +20.7] at 20, none at 5. So the effect is **not
+  specific to decision models**.
+- It is also order-sensitive: 204 of 1,500 decisions (13.6%) change when the option
+  order is reversed. Gemini Decision 1 returns identical probabilities under reversal.
+- This is one very small model, which flags 41–59% of benign messages. It is a weak
+  baseline; no strong open or hosted LLM classifier was run.
+
+### Where the audit stands
+
+Gemini Decision 1 against the small open classifier on this task: order-invariant and
+unaffected by batching, and a far better operating point; but its decisions still
+move with the granularity of the option list under the naive rules (argmax, any-yes,
+a fixed threshold), and it refuses to score a large share of violating inputs.
+Aggregating within an option family before thresholding is stable across paraphrase
+count in both the multiple-choice and yes/no forms. Ranking quality is the same
+whatever the list.
+
 ### Prior art (from `ml_01`)
 
 The mechanisms are known: surface form competition (Holtzman et al. 2021), the
@@ -74,15 +127,17 @@ correction on several models. Expected objection: "the red-bus problem on one AP
 
 ### What would make it a paper
 
-1. An open-model baseline: the same six option lists scored by a local model's
-   log-probabilities (Ollama), to show whether ordinary LLM classifiers share the
-   effect or decision models differ.
+Done since the first version of this file: a small open-model baseline and a
+correction test (follow-ups 1 and 2 above). Still missing:
+
+1. A strong baseline: a capable open model (7–8B, 4-bit, fits in 16 GB) and a hosted
+   LLM classifier on the same lists.
 2. A second task with natural option families: intent routing (CLINC150 or
    banking77), where similar tools play the role of clones.
-3. A correction and its evaluation: family-aware aggregation with a refit threshold,
-   or one yes/no question per category.
-4. More violating messages that pass the input filter, to settle the threshold
-   question; and the input-rejection rate on a second moderation set.
+3. A second moderation set, and a test of whether the input filter depends on the
+   questions or is non-deterministic (repeat identical requests).
+4. More violating messages that pass the filter, to settle the single-category
+   threshold question and the recall cost of category averaging.
 5. A second decision model (Jev) if access can be obtained.
 
 ## 2. Other candidates (from `ml_02`, none prior-art-checked)
@@ -109,7 +164,13 @@ Each is an increment on a named paper; runtimes are the agent's estimates.
 ## 4. Verdict so far
 
 There is a real, measured, first-hand result on a four-day-old model class, with a
-practical consequence and one unexpected finding (input rejection). Its mechanisms
-are textbook, so it is not a breakthrough. It is the best candidate found for
-something publishable from this machine, at benchmark-track or workshop level unless
-the correction and multi-model evidence in section 1 turn out strong.
+practical consequence and two unexpected findings (input rejection, and rejection
+that changes with the questions). Its mechanisms are textbook, and the open-model
+baseline shows the composition effect is shared by an ordinary LLM classifier, so
+the claim "decision models have a special flaw" is not supported. What the data
+support is narrower: a characterisation of how a decision model behaves as a
+guardrail, what it does better than a small LLM classifier (order invariance,
+batching independence), where naive decision rules mislead, and that family-aware
+aggregation is stable. That is an audit at workshop or benchmark-track level. It is
+the best candidate found for something publishable from this machine; it is not a
+main-track result without stronger baselines, a second task and a second model.
