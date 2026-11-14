@@ -12,7 +12,7 @@ PY := $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; else echo 
 
 MAZE := testbin/maze.exe
 
-.PHONY: all analyzer interp difftest optimizer clean help
+.PHONY: all analyzer interp difftest optimizer clean help suite suite-difftest suite-isa suite-bench
 
 help:
 	@echo "SIGIL make targets:"
@@ -20,6 +20,10 @@ help:
 	@echo "  make interp     build the signed direct-threaded interpreter (interp/sigil)"
 	@echo "  make difftest   build interp, then diff lifted-x86 vs native (bench/run_difftest.sh)"
 	@echo "  make all        interp + difftest"
+	@echo "  make suite          build the realistic-kernel suite: suite_x86 / suite_arm64 / suite_sigil + lifted suite.sg3"
+	@echo "  make suite-difftest Rosetta oracle vs native arm64 vs SIGIL on every kernel (bench/suite/difftest.py)"
+	@echo "  make suite-isa      x86 ISA conformance kernels: Rosetta oracle vs SIGIL"
+	@echo "  make suite-bench    preliminary timing table (arm64 vs Rosetta vs SIGIL)"
 	@echo "  make clean      remove generated *.o *.bin *.stp and interp/sigil"
 	@echo ""
 	@echo "One-command end-to-end demo:  ./run.sh"
@@ -49,11 +53,26 @@ optimizer:
 	@test -f optimizer/superblock.py || { echo "not built yet: optimizer/superblock.py (optimizer sibling)"; exit 0; }
 	@echo "optimizer present: optimizer/superblock.py (invoked per-.stp; see ./run.sh)"
 
+# --- realistic benchmark suite (SIGIL3 format; independent of the legacy .stp path) ---
+suite:
+	$(MAKE) -C bench/suite all isa
+
+suite-difftest: suite
+	$(PY) bench/suite/difftest.py --full
+	bash bench/suite/test_unsup.sh
+
+suite-isa: suite
+	$(PY) bench/suite/difftest.py --isa
+
+suite-bench: suite
+	$(PY) bench/suite/bench.py
+
 all: interp difftest
 
 # Conservative clean: only known generated artifacts, and never touch testbin/
 # (which holds committed PE subjects and sources).
 clean:
+	$(MAKE) -C bench/suite clean
 	rm -f interp/sigil interp/*.o
 	@find . -path ./.git -prune -o -path ./.venv -prune -o -path ./testbin -prune -o \
 		\( -name '*.o' -o -name '*.bin' -o -name '*.stp' \) -print -delete 2>/dev/null || true

@@ -114,3 +114,9 @@ make -C testbin                   # build testbin/maze.exe
 Host toolchain also needs a C++ compiler (`clang++`) for the interpreter.
 `qemu` is intentionally **not** a dependency — the point is to avoid runtime
 code generation entirely.
+
+## Realistic suite (SIGIL3)
+
+`make suite` builds `bench/suite/out/{suite_x86,suite_arm64,suite_sigil,suite.sg3}`; `make suite-difftest` runs the
+Rosetta-oracle / arm64 / SIGIL comparison; `make suite-isa` the x86 ISA conformance kernels; `make suite-bench` timings.
+Format and op set: `ir/SIGIL_IR.md` section 9; shared semantics: `interp/sigil_semantics.h`.

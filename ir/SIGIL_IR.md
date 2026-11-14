@@ -1,5 +1,10 @@
 # SIGIL Micro-op IR Specification
 
+> Two formats coexist. **SIGIL1/SIGIL2** (text `.stp`, sections 1-8 below) is the legacy 32-bit register-only
+> path used by `bench/run_difftest.sh`; it is unchanged. **SIGIL3** (binary `.sg3`, section 9) is the new
+> format used by the realistic suite (`bench/suite/`); it is lifted from the x86_64 Mach-O by
+> `analyzer/lift_x64.py` and executed by `interp/suite_sigil.cpp`.
+
 Version: `SIGIL1` (matches the magic on line 1 of every `.stp` file).
 
 This document specifies the **SIGIL micro-op IR**: the pure-data threaded-gadget
@@ -327,3 +332,50 @@ standard op would), then take the branch on the encoded condition; on
 not-taken, fall through to the next record. Each is exactly equivalent to its
 two-op lowering, so a plain interpreter that does not implement id ≥ 64 stays
 correct by consuming the `--baseline` output instead.
+
+
+---
+
+## 9. SIGIL3 (binary `.sg3`) -- suite format
+
+**Single source of truth.** Op ids = order of `SG`/`SGW`/`SGC` entries in `interp/sigil_ops.def` (the lifter
+parses that file). **Semantics of every data op live in `interp/sigil_semantics.h`** as `static inline`
+functions `sg_op_<NAME>(sg_state*, const sg_insn*[, int w])` over an explicit guest state
+(`r[32]` GPR file, `x[16][2]` XMM, flags `cf zf sf of` + `pfv`). The interpreter gadgets are one-line calls
+into them; a static recompiler emits calls to the same functions with constant records
+(`SGW` ops take a literal width; `SGC` control ops use the helpers `sg_cond`, `sg_push`, `sg_pop`).
+
+**Record** (`sg_insn`, 32 bytes, little endian): `u16 op; u8 w, w2, cc, d, s, base, idx, scale, flags, pad; i32 tgt; i64 disp; i64 imm`.
+`w` = operand width in bytes (source width for movzx/movsx, `w2` = destination width). Register fields:
+0-15 GPR, 16 = constant zero (absent base/index), 17-19 scratch, 24-27 = AH/CH/DH/BH (byte ops).
+Effective address = `r[base] + r[idx]*scale + disp` (guest pointers are host pointers). `cc` = x86 condition 0..15.
+`tgt` = program index (JMP/JCC/CALL_D) or jump-table id (JMP_IND_*, -1 if unrecovered).
+`flags`: bit0 `disp` is a guest VA, bit1 `imm` is a guest VA (call return address); the loader adds the image delta.
+
+**File**: magic `SIGIL3\0\0`; u32 version(3), n_insn, n_entries, n_segs, n_tables, n_strs, n_map; u64 image lo/hi,
+text lo/hi; records; u64 guest VA per record; entries (name, record index); segments (va, memsize, filesize,
+bytes); dyld rebase slots (u32 count, u64 VAs: loader adds delta) + bind slots (ignored, left zero);
+jump tables (lists of record indices); UNSUP message strings; code map (guest VA -> record index, every lifted
+x86 instruction start). Mach-O chained fixups are applied by the lifter.
+
+**Memory/addresses.** The loader mmaps the Mach-O image RW (never executable) preserving layout, so
+`host = guest VA + delta`. RIP-relative operands become absolute `disp` (+delta at load). Code addresses are
+symbolic: values held in registers/data are `VA + delta`; indirect jmp/call/ret look the target up in the code
+map and trap (`sg_fatal`) if absent. Jump tables are recovered statically (`lea B,[rip+T]; cmp i,N; ja; movsxd [B+i*4]; add; jmp`)
+only to *discover* case blocks; dispatch always uses the sound runtime lookup. Address-taken code (`lea` into
+`__text`, rebased code pointers) is also used as discovery roots.
+
+**Op families** (`W` = specialised per width 1/2/4/8): control `JMP JCC JMP_IND_{R,M} CALL_D CALL_IND_{R,M} RET UNSUP`;
+data `MOV_{RR,RI} LOAD STORE STORE_I LEA MOVZX_{RR,LD} MOVSX_{RR,LD} XCHG_RR BSWAP CMOV_{RR,LD} SETCC_{R,M} CDQ PUSH_{R,I} POP_R LEAVE NOP`;
+ALU `{ADD OR ADC SBB AND SUB XOR CMP TEST}_{RR,RI,RM,MR,MI}`; unary `{NOT NEG INC DEC}_{R,M}`;
+shifts `{SHL SHR SAR ROL ROR}_{RI,RC,MI,MC}`; `MUL/IMUL1/DIV/IDIV_{R,M}`, `IMUL_{RR,RM,RRI,RMI}`;
+SSE `MOVSD_{LD,ST,RR} MOV128_{LD,ST,RR} MOVQ_{XR,RX} MOVD_{XR,RX} {ADD SUB MUL DIV MIN MAX SQRT}SD_{RR,RM} UCOMISD_{RR,RM}
+CVTSI2SD_{R,M} CVTTSD2SI_{R,M} {ANDPD ANDNPD ORPD XORPD}_{RR,RM}`. Anything else lifts to `UNSUP`, which aborts
+(exit 2, message with address and disassembly) only if executed.
+
+**Known approximations.** AF not modelled. Undefined-on-x86 flags (OF for multi-bit shifts, SF/ZF/PF after MUL/DIV,
+8/16-bit shift by >= width) are computed by some deterministic rule that is not guaranteed to equal hardware.
+x86 NaN rules (default QNaN, operand-order quieting, min/max second-operand rule, cvtt indefinite) are emulated.
+`xchg`/`push`/`pop` with memory, string ops, x87, packed SIMD beyond the listed bitwise/move ops, `lock`, segment
+overrides and 32-bit addressing are UNSUP. Division faults and bad indirect targets abort with exit 70.
+Profiling: `suite_sigil --stats` / `--profile FILE` (per-family, per-adjacent-pair, per-record counts); `--trace` dumps state per micro-op.
