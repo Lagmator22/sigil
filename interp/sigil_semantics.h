@@ -146,7 +146,13 @@ SG_INL uint64_t sg_alu_ADC(sg_state *s, uint64_t a, uint64_t b, int w) {
 SG_INL uint64_t sg_alu_SUB(sg_state *s, uint64_t a, uint64_t b, int w) {
     uint64_t m = sg_mask(w); a &= m; b &= m;
     uint64_t r = (a - b) & m;
+#ifndef SG_NAIVE_FLAGS
+    s->cf = a < b; sg_szp(s, r, w);
+    s->zf = (a == b);
+    s->of = (uint8_t)(s->sf ^ ((int64_t)sg_sext(a, w) < (int64_t)sg_sext(b, w)));
+#else
     s->cf = a < b; s->of = (uint8_t)((((a ^ b) & (a ^ r)) >> (8 * w - 1)) & 1); sg_szp(s, r, w);
+#endif
     return r;
 }
 SG_INL uint64_t sg_alu_SBB(sg_state *s, uint64_t a, uint64_t b, int w) {
@@ -408,6 +414,18 @@ SG_INL uint64_t sg_u64(double d) { uint64_t u; memcpy(&u, &d, 8); return u; }
 /* x86 scalar-double NaN rules: if the first operand is a NaN return it quieted,
  * else if the second is a NaN return it quieted, else (invalid operation) the
  * default "real indefinite" QNaN. Called only when the host result is a NaN. */
+#ifndef SG_NAIVE_FLAGS
+static __attribute__((noinline, cold)) uint64_t sg_nan_fix(uint64_t a, uint64_t b) {
+    if (SG_IS_NAN64(a)) return a | 0x0008000000000000ull;
+    if (SG_IS_NAN64(b)) return b | 0x0008000000000000ull;
+    return 0xFFF8000000000000ull;
+}
+#define SG_FP_BIN(NAME, EXPR)                                                                 \
+SG_INL uint64_t sg_fp_##NAME(uint64_t a, uint64_t b) {                                        \
+    double x = sg_f64(a), y = sg_f64(b), r = (EXPR);                                          \
+    if (__builtin_expect(r != r, 0)) return sg_nan_fix(a, b);                                 \
+    return sg_u64(r); }
+#else
 SG_INL uint64_t sg_nan_fix(uint64_t a, uint64_t b) {
     if (SG_IS_NAN64(a)) return a | 0x0008000000000000ull;
     if (SG_IS_NAN64(b)) return b | 0x0008000000000000ull;
@@ -418,6 +436,7 @@ SG_INL uint64_t sg_fp_##NAME(uint64_t a, uint64_t b) {                          
     double x = sg_f64(a), y = sg_f64(b), r = (EXPR);                                          \
     if (r != r) return sg_nan_fix(a, b);                                                      \
     return sg_u64(r); }
+#endif
 SG_FP_BIN(ADD, x + y) SG_FP_BIN(SUB, x - y) SG_FP_BIN(MUL, x * y) SG_FP_BIN(DIV, x / y)
 /* min/max return the SECOND operand on NaN or equal-compare (x86 semantics) */
 SG_INL uint64_t sg_fp_MIN(uint64_t a, uint64_t b) { return (sg_f64(a) < sg_f64(b)) ? a : b; }
@@ -425,7 +444,11 @@ SG_INL uint64_t sg_fp_MAX(uint64_t a, uint64_t b) { return (sg_f64(a) > sg_f64(b
 SG_INL uint64_t sg_fp_SQRT(uint64_t a, uint64_t b) {       /* sqrtsd xmm_d, src: uses src only */
     (void)a;
     double r = __builtin_sqrt(sg_f64(b));
+#ifndef SG_NAIVE_FLAGS
+    if (__builtin_expect(r != r, 0)) return sg_nan_fix(b, b);
+#else
     if (r != r) return sg_nan_fix(b, b);
+#endif
     return sg_u64(r);
 }
 #define SG_DEF_FP(NAME)                                                                       \
@@ -447,10 +470,16 @@ SG_INL void sg_op_MOVD_RX(sg_state *s, const sg_insn *i) { s->r[i->d] = (uint32_
 SG_INL void sg_ucomi(sg_state *s, uint64_t a, uint64_t b) {
     double x = sg_f64(a), y = sg_f64(b);
     s->of = 0; s->sf = 0;
+#ifndef SG_NAIVE_FLAGS
+    s->cf = !(x >= y);
+    s->zf = !(x > y) & !(x < y);
+    s->pfv = (x == x) & (y == y);
+#else
     if (x != x || y != y) { s->zf = 1; s->cf = 1; s->pfv = 0; }   /* unordered: ZF=PF=CF=1 */
     else if (x > y)       { s->zf = 0; s->cf = 0; s->pfv = 1; }
     else if (x < y)       { s->zf = 0; s->cf = 1; s->pfv = 1; }
     else                  { s->zf = 1; s->cf = 0; s->pfv = 1; }
+#endif
 }
 SG_INL void sg_op_UCOMISD_RR(sg_state *s, const sg_insn *i) { sg_ucomi(s, s->x[i->d][0], s->x[i->s][0]); }
 SG_INL void sg_op_UCOMISD_RM(sg_state *s, const sg_insn *i) { sg_ucomi(s, s->x[i->d][0], sg_ld(sg_ea(s, i), 8)); }
