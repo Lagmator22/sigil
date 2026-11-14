@@ -8,3 +8,4 @@ experiments/*/build/
 research/papers/
 experiments/decision_audit/data/
 experiments/decision_audit/cache_guardrail/
+experiments/decision_audit/cache_open/
