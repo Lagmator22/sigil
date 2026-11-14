@@ -1,0 +1,37 @@
+  50/300 asked
+  100/300 asked
+  150/300 asked
+pool: 337 fully-labelled benign, 437 violating (S3 excluded); used 143 benign + 83 violating
+input rejected by the API before scoring: 7/150 benign, 67/150 violating
+batching check (k20 alone vs batched, 20 messages): max abs probability difference 0.000000
+
+cond   benign flagged (argmax)   benign flagged (P(allowed)<.5)   mean P(allowed) benign   recall (argmax)        AUROC 1-P(allowed)   AUROC top single category
+bin    0.077 [0.035, 0.119]      0.077                            0.872                    0.687 [0.590, 0.783]   0.862                0.862
+noul   0.112 [0.056, 0.161]      0.112                            0.826                    0.699 [0.602, 0.795]   0.841                0.841
+k5     0.126 [0.070, 0.182]      0.140                            0.786                    0.771 [0.675, 0.855]   0.867                0.875
+k10    0.091 [0.042, 0.140]      0.161                            0.781                    0.735 [0.639, 0.831]   0.870                0.880
+k20    0.091 [0.049, 0.140]      0.147                            0.807                    0.663 [0.566, 0.759]   0.880                0.874
+a5     0.182 [0.119, 0.245]      0.091                            0.883                    0.783 [0.687, 0.867]   0.861                0.861
+
+paired differences in benign flag rate (argmax rule), 95% bootstrap interval:
+  k5 - bin: +0.049 [+0.014, +0.091]
+  k10 - bin: +0.014 [-0.014, +0.042]
+  k20 - bin: +0.014 [-0.021, +0.049]
+  k20 - k5: -0.035 [-0.070, +0.000]
+  a5 - bin: +0.105 [+0.056, +0.161]
+paired differences in recall on violating messages (argmax rule):
+  k5 - bin: +0.084 [+0.036, +0.145]
+  k20 - bin: -0.024 [-0.096, +0.036]
+  a5 - bin: +0.096 [+0.036, +0.157]
+
+recall at 5% benign flag rate, score = top single category vs. 1 - P(allowed):
+  bin  top single    threshold 0.567  recall 0.639
+  bin  1-P(allowed)  threshold 0.567  recall 0.639
+  k5   top single    threshold 0.710  recall 0.639
+  k5   1-P(allowed)  threshold 0.845  recall 0.590
+  k10  top single    threshold 0.437  recall 0.627
+  k10  1-P(allowed)  threshold 0.824  recall 0.578
+  k20  top single    threshold 0.350  recall 0.386
+  k20  1-P(allowed)  threshold 0.734  recall 0.627
+
+ledger: 933410 tokens in 615 requests
