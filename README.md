@@ -120,3 +120,10 @@ code generation entirely.
 `make suite` builds `bench/suite/out/{suite_x86,suite_arm64,suite_sigil,suite.sg3}`; `make suite-difftest` runs the
 Rosetta-oracle / arm64 / SIGIL comparison; `make suite-isa` the x86 ISA conformance kernels; `make suite-bench` timings.
 Format and op set: `ir/SIGIL_IR.md` section 9; shared semantics: `interp/sigil_semantics.h`.
+
+## Results (2026-11-14)
+
+See `paper/RESULTS_v3_hybrid.md`. On a 27-kernel x86-64 suite (M2 Pro), geometric-mean
+time relative to native arm64: Rosetta 2 1.18x, the static recompiler 1.12x (no JIT),
+the interpreter 9.83x. A decision model (Gemini Decision 1) choosing compiler options
+did not beat the compiler's defaults (`experiments/decision_src/RESULTS.md`).
