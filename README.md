@@ -127,3 +127,16 @@ See `paper/RESULTS_v3_hybrid.md`. On a 27-kernel x86-64 suite (M2 Pro), geometri
 time relative to native arm64: Rosetta 2 1.18x, the static recompiler 1.12x (no JIT),
 the interpreter 9.83x. A decision model (Gemini Decision 1) choosing compiler options
 did not beat the compiler's defaults (`experiments/decision_src/RESULTS.md`).
+
+## Research notes (2026-11-15)
+
+Where to pick this up later:
+
+- `research/BRAINSTORM.md` — big PC games on phones: what the literature lacks, ranked
+  directions (a per-layer measurement study is first).
+- `research/BRAINSTORM_ML.md` — AI/ML work doable on one Mac: the decision-model
+  guardrail audit, its numbers, and what it still needs.
+- `research/notes/` — reading notes and prior-art checks. The PDFs themselves are kept
+  locally in `research/papers/` and are not in the repository.
+- `experiments/decision_audit/` — pilot, guardrail study, yes/no variant, open-model
+  baseline for Gemini Decision 1.
